@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.local
+
+# Python (used by scripts/ to regenerate question data)
+.venv/
+venv/
+__pycache__/
+build-data/
+
+# Source PDF (large, and not ours to redistribute)
+*.pdf
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor / OS
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Environment files
+.env
+.env.*
+
+# Exported progress backups
+aif-c01-progress*.json
