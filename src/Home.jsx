@@ -111,7 +111,7 @@ export default function Home({ questions, store, start, openNotes, shuffleOn, se
           Reset progress
         </button>
         <p className="muted">
-          Progress is saved in this browser. Topics were assigned automatically by keyword, so a few questions may sit in a neighbouring topic.
+          Progress is saved to data/progress.json in the project folder, so every browser shares it. Topics were assigned automatically by keyword, so a few questions may sit in a neighbouring topic.
           Answers come from the source PDF and may contain errors: if an answer looks wrong, check the AWS docs.
         </p>
       </section>

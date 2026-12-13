@@ -36,6 +36,9 @@ export default function App() {
         <button className="brand" onClick={home}>
           <span className="logo">AIF-C01</span> AWS AI Practitioner Practice
         </button>
+        <span className={`sync ${store.sync}`}>
+          {{ loading: 'Loading progress…', saving: 'Saving…', saved: '✓ Saved to data/progress.json', offline: '⚠ Not saved to file (server unreachable)' }[store.sync]}
+        </span>
       </header>
       <main>
         {view.name === 'home' && (

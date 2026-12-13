@@ -30,3 +30,7 @@ npm-debug.log*
 
 # Exported progress backups
 aif-c01-progress*.json
+
+# Your practice progress (remove this line to keep it in git)
+data/progress.json
+data/progress.json.tmp

@@ -44,7 +44,9 @@ button.good-btn { background: var(--good); color: #fff; border-color: var(--good
 button.bad-btn { background: var(--bad); color: #fff; border-color: var(--bad); }
 .muted { color: var(--muted); font-size: 0.9em; }
 
-.topbar { background: var(--brand); padding: 10px 20px; }
+.topbar { background: var(--brand); padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sync { font-size: 0.8rem; color: #cbd5e1; }
+.sync.offline { color: #fdba74; }
 .brand { background: none; border: none; color: #fff; font-weight: 600; font-size: 1.05rem; padding: 0; }
 .logo { background: var(--accent); color: var(--brand); padding: 2px 8px; border-radius: 6px; margin-right: 8px; font-weight: 800; }
 
