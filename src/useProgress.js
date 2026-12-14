@@ -15,6 +15,17 @@ function loadLocal() {
 
 const hasData = (p) => p && (Object.keys(p.attempts || {}).length || p.wrong?.length || p.bookmarks?.length)
 
+// Combine two records without losing anything: newest attempt per question, union of lists.
+function merge(a, b) {
+  const attempts = { ...a.attempts }
+  for (const [id, x] of Object.entries(b.attempts || {})) {
+    const y = attempts[id]
+    if (!y || (x.lastAt || 0) > (y.lastAt || 0)) attempts[id] = x
+  }
+  const union = (p, q) => [...new Set([...(p || []), ...(q || [])])]
+  return { ...EMPTY, attempts, wrong: union(a.wrong, b.wrong), bookmarks: union(a.bookmarks, b.bookmarks) }
+}
+
 export function useProgress() {
   const [progress, setProgress] = useState(loadLocal)
   // 'loading' until the file has been read; we never write before that, so a fresh browser can't wipe the file.
@@ -27,9 +38,16 @@ export function useProgress() {
       .then((r) => r.json())
       .then((server) => {
         const local = loadLocal()
-        const useServer = hasData(server) && (server.updatedAt || 0) >= (local.updatedAt || 0)
-        if (useServer) setProgress({ ...EMPTY, ...server })
-        else if (hasData(local)) setProgress({ ...local, updatedAt: local.updatedAt || Date.now() }) // triggers upload
+        server = hasData(server) ? { ...EMPTY, ...server } : null
+        if (hasData(local) && (!local.updatedAt || !server)) {
+          // This browser has records that were never synced: keep a copy, then merge them into the file.
+          if (!localStorage.getItem(KEY + '-backup')) localStorage.setItem(KEY + '-backup', JSON.stringify(local))
+          setProgress({ ...merge(server || EMPTY, local), updatedAt: Date.now() }) // triggers upload
+        } else if (server && server.updatedAt >= (local.updatedAt || 0)) {
+          setProgress(server)
+        } else if (hasData(local)) {
+          setProgress({ ...local, updatedAt: Date.now() })
+        }
         loaded.current = true
         setSync('saved')
       })
@@ -37,6 +55,25 @@ export function useProgress() {
         loaded.current = true
         setSync('offline')
       })
+  }, [])
+
+  // When you come back to this tab, pick up anything saved from another browser or tab meanwhile.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || !loaded.current) return
+      fetch('/api/progress')
+        .then((r) => r.json())
+        .then((server) => {
+          if (hasData(server)) setProgress((p) => (server.updatedAt > (p.updatedAt || 0) ? { ...EMPTY, ...server } : p))
+        })
+        .catch(() => {})
+    }
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
   }, [])
 
   // Save to localStorage at once and to the file shortly after each change.
