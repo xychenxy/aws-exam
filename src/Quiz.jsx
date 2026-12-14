@@ -17,16 +17,86 @@ function formatExplanation(text) {
   return paras
 }
 
+// Status of a question from this session first, then from your whole history.
+function statusOf(id, answers, progress) {
+  const a = answers[id]
+  if (a?.submitted) return a.correct ? 'ok' : 'no'
+  const h = progress.attempts[id]
+  if (h) return h.lastCorrect ? 'ok' : 'no'
+  return 'new'
+}
+
+// Numbered map of every question in the session: green = right last time, red = wrong last time,
+// grey = not done, ★ = bookmarked. The filters jump to the next question of that kind.
+function QuestionMap({ ids, index, answers, progress, onJump }) {
+  const [open, setOpen] = useState(ids.length <= 150)
+  const info = ids.map((id) => ({
+    id,
+    status: statusOf(id, answers, progress),
+    wrong: progress.wrong.includes(id),
+    marked: progress.bookmarks.includes(id),
+  }))
+  const groups = [
+    { key: 'done', label: '✅ Done', test: (x) => x.status !== 'new', cls: '' },
+    { key: 'wrong', label: '❌ Wrong list', test: (x) => x.wrong, cls: 'bad' },
+    { key: 'marked', label: '⭐ Bookmarked', test: (x) => x.marked, cls: 'warn' },
+    { key: 'new', label: '🆕 Not done', test: (x) => x.status === 'new', cls: '' },
+  ]
+  const jumpNext = (test) => {
+    for (let k = 1; k <= ids.length; k++) {
+      const i = (index + k) % ids.length
+      if (test(info[i])) return onJump(i)
+    }
+  }
+  return (
+    <div className="qmap">
+      <div className="qmap-bar">
+        {groups.map((g) => {
+          const n = info.filter(g.test).length
+          return (
+            <button key={g.key} className={`chip ${g.cls}`} disabled={!n} onClick={() => jumpNext(g.test)} title="Jump to the next one">
+              {g.label} {n}
+            </button>
+          )
+        })}
+        <button className="link" onClick={() => setOpen(!open)}>{open ? 'Hide question map' : 'Show question map'}</button>
+      </div>
+      {open && (
+        <div className="qmap-grid">
+          {info.map((x, i) => (
+            <button
+              key={x.id}
+              className={`qbox ${x.status} ${x.wrong ? 'inwrong' : ''} ${i === index ? 'cur' : ''}`}
+              onClick={() => onJump(i)}
+              title={`Q${x.id}${x.status === 'ok' ? ' · right last time' : x.status === 'no' ? ' · wrong last time' : ' · not done'}${x.wrong ? ' · in wrong list' : ''}${x.marked ? ' · bookmarked' : ''}`}
+            >
+              {i + 1}
+              {x.marked && <span className="star">★</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x))
 
 export default function Quiz({ session, store, onExit, openNotes, active }) {
-  const { progress, record, toggleBookmark, removeWrong } = store
-  const [index, setIndex] = useState(0)
+  const { progress, record, toggleBookmark, removeWrong, saveSession, clearSession } = store
+  const ids = session.ids
+  // A continued session starts where it was left.
+  const [index, setIndex] = useState(Math.min(session.index || 0, ids.length - 1))
   // per-question state within this session: { selected: [], submitted, correct }
-  const [answers, setAnswers] = useState({})
+  const [answers, setAnswers] = useState(session.answers || {})
   const [finished, setFinished] = useState(false)
 
-  const ids = session.ids
+  // Remember the position so "Practise" continues here next time; a finished session is forgotten.
+  useEffect(() => {
+    if (finished) clearSession(session.title)
+    else if (index > 0 || Object.values(answers).some((a) => a.submitted)) saveSession(session.title, { ids, index, answers })
+  }, [index, answers, finished]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const q = Q_BY_ID[ids[index]]
   const st = answers[q.id] || { selected: [], submitted: false }
   const need = q.type === 'multi' ? q.answer.length : 1
@@ -138,6 +208,13 @@ export default function Quiz({ session, store, onExit, openNotes, active }) {
       <div className="progress-line">
         <span style={{ width: `${((index + 1) / ids.length) * 100}%` }} />
       </div>
+      <QuestionMap ids={ids} index={index} answers={answers} progress={progress} onJump={(i) => { setIndex(i); window.scrollTo(0, 0) }} />
+
+      <div className="nav">
+        <button disabled={index === 0} onClick={() => go(-1)}>← Previous</button>
+        <span className="nav-pos">Question {index + 1} of {ids.length}</span>
+        <button className="primary" onClick={() => go(1)}>{index === ids.length - 1 ? 'Finish' : 'Next →'}</button>
+      </div>
 
       <article className="card">
         <div className="q-meta">
@@ -147,6 +224,11 @@ export default function Quiz({ session, store, onExit, openNotes, active }) {
           </button>
           {q.type === 'multi' && <span className="chip warn">Choose {need}</span>}
           {q.type === 'hotspot' && <span className="chip">Matching / ordering</span>}
+          {progress.attempts[q.id] && !st.submitted && (
+            <span className={`chip ${progress.attempts[q.id].lastCorrect ? 'good' : 'bad'}`}>
+              Done before: {progress.attempts[q.id].lastCorrect ? 'right' : 'wrong'} last time ({progress.attempts[q.id].tries}×)
+            </span>
+          )}
           {inWrong && <span className="chip bad">In wrong list</span>}
           <button className={`bookmark ${bookmarked ? 'on' : ''}`} onClick={() => toggleBookmark(q.id)} title="Bookmark (B)">
             {bookmarked ? '★ Bookmarked' : '☆ Bookmark'}
@@ -236,17 +318,6 @@ export default function Quiz({ session, store, onExit, openNotes, active }) {
         )}
       </article>
 
-      <div className="nav">
-        <button disabled={index === 0} onClick={() => go(-1)}>← Previous</button>
-        <div className="dots">
-          {ids.length <= 120 && ids.map((id, i) => {
-            const a = answers[id]
-            const cls = `dot ${i === index ? 'cur' : ''} ${a?.submitted ? (a.correct ? 'ok' : 'no') : ''}`
-            return <button key={id} className={cls} onClick={() => setIndex(i)} title={`Q${id}`} />
-          })}
-        </div>
-        <button className="primary" onClick={() => go(1)}>{index === ids.length - 1 ? 'Finish' : 'Next →'}</button>
-      </div>
     </div>
   )
 }

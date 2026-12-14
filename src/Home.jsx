@@ -2,7 +2,8 @@ import { useRef } from 'react'
 import { DOMAINS, TOPICS } from './data/topics.js'
 
 export default function Home({ questions, store, start, openNotes, shuffleOn, setShuffleOn }) {
-  const { progress, reset, exportData, importData } = store
+  const { progress, reset, exportData, importData, clearSession } = store
+  const sessions = Object.entries(progress.sessions || {}).sort((a, b) => b[1].savedAt - a[1].savedAt)
   const fileRef = useRef()
   const attempted = Object.keys(progress.attempts).length
   const lastCorrect = Object.values(progress.attempts).filter((a) => a.lastCorrect).length
@@ -26,6 +27,27 @@ export default function Home({ questions, store, start, openNotes, shuffleOn, se
         <Stat label="Wrong list" value={progress.wrong.length} tone="bad" />
         <Stat label="Bookmarked" value={progress.bookmarks.length} tone="warn" />
       </section>
+
+      {sessions.length > 0 && (
+        <section className="resume">
+          <h2>Continue where you left off</h2>
+          {sessions.map(([title, s]) => {
+            const answered = Object.values(s.answers || {}).filter((a) => a.submitted).length
+            return (
+              <div key={title} className="resume-row">
+                <div>
+                  <b>{title}</b>
+                  <small className="muted">
+                    {' '}· at question {s.index + 1} of {s.ids.length} · {answered} answered
+                  </small>
+                </div>
+                <button className="primary" onClick={() => start(title, s.ids)}>▶ Continue</button>
+                <button onClick={() => confirm(`Discard your place in "${title}"? Your answers stay recorded.`) && clearSession(title)}>Discard</button>
+              </div>
+            )
+          })}
+        </section>
+      )}
 
       <section className="quick">
         <button className="big bad" disabled={!progress.wrong.length} onClick={() => start('My wrong answers', progress.wrong, { mode: 'wrong' })}>
@@ -77,7 +99,16 @@ export default function Home({ questions, store, start, openNotes, shuffleOn, se
                     <span className="no" style={{ width: `${((done - ok) / ids.length) * 100}%` }} />
                   </div>
                   <div className="actions">
-                    <button className="primary" onClick={() => start(t.name, ids)}>Practise</button>
+                    {progress.sessions?.[t.name] ? (
+                      <>
+                        <button className="primary" onClick={() => start(t.name, ids)}>
+                          ▶ Continue {progress.sessions[t.name].index + 1}/{progress.sessions[t.name].ids.length}
+                        </button>
+                        <button onClick={() => start(t.name, ids, { restart: true })} title="Start this topic again from question 1">↺ Restart</button>
+                      </>
+                    ) : (
+                      <button className="primary" onClick={() => start(t.name, ids)}>Practise</button>
+                    )}
                     <button onClick={() => openNotes(t.id)}>📖 Key points</button>
                     {wrong.length > 0 && (
                       <button className="bad-outline" onClick={() => start(`${t.name}: wrong answers`, wrong, { mode: 'wrong' })}>❌ {wrong.length}</button>

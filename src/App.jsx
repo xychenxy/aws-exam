@@ -20,8 +20,16 @@ export default function App() {
   const [shuffleOn, setShuffleOn] = useState(false)
 
   // Start a practice session from a list of question ids.
+  // If an unfinished session with this title was saved, continue it unless opts.restart is set.
   const start = (title, ids, opts = {}) => {
+    const saved = store.progress.sessions?.[title]
+    if (saved && !opts.restart) {
+      setView({ name: 'quiz', title, ids: saved.ids, index: saved.index, answers: saved.answers, mode: opts.mode || 'normal', key: Date.now() })
+      window.scrollTo(0, 0)
+      return
+    }
     if (!ids.length) return
+    if (saved) store.clearSession(title)
     const ordered = (opts.shuffle ?? shuffleOn) ? shuffle(ids) : ids
     const limited = opts.limit ? ordered.slice(0, opts.limit) : ordered
     setView({ name: 'quiz', title, ids: limited, mode: opts.mode || 'normal', key: Date.now() })

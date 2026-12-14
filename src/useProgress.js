@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 // localStorage is only a fast cache now; the source of truth is data/progress.json,
 // read and written through the dev server's /api/progress endpoint.
 const KEY = 'aif-progress-v1'
-const EMPTY = { attempts: {}, wrong: [], bookmarks: [], updatedAt: 0 }
+// sessions: unfinished practice sessions by title, so you can continue where you left off.
+const EMPTY = { attempts: {}, wrong: [], bookmarks: [], sessions: {}, updatedAt: 0 }
 
 function loadLocal() {
   try {
@@ -23,7 +24,11 @@ function merge(a, b) {
     if (!y || (x.lastAt || 0) > (y.lastAt || 0)) attempts[id] = x
   }
   const union = (p, q) => [...new Set([...(p || []), ...(q || [])])]
-  return { ...EMPTY, attempts, wrong: union(a.wrong, b.wrong), bookmarks: union(a.bookmarks, b.bookmarks) }
+  const sessions = { ...a.sessions }
+  for (const [k, x] of Object.entries(b.sessions || {})) {
+    if (!sessions[k] || (x.savedAt || 0) > (sessions[k].savedAt || 0)) sessions[k] = x
+  }
+  return { ...EMPTY, attempts, sessions, wrong: union(a.wrong, b.wrong), bookmarks: union(a.bookmarks, b.bookmarks) }
 }
 
 export function useProgress() {
@@ -117,10 +122,25 @@ export function useProgress() {
 
   const removeWrong = useCallback((id) => update((p) => ({ ...p, wrong: p.wrong.filter((x) => x !== id) })), [update])
 
+  const saveSession = useCallback(
+    (key, s) => update((p) => ({ ...p, sessions: { ...p.sessions, [key]: { ...s, savedAt: Date.now() } } })),
+    [update],
+  )
+
+  const clearSession = useCallback(
+    (key) =>
+      update((p) => {
+        const sessions = { ...p.sessions }
+        delete sessions[key]
+        return { ...p, sessions }
+      }),
+    [update],
+  )
+
   const reset = useCallback(() => update(() => EMPTY), [update])
 
   const exportData = useCallback(() => JSON.stringify(progress, null, 2), [progress])
   const importData = useCallback((text) => update(() => ({ ...EMPTY, ...JSON.parse(text) })), [update])
 
-  return { progress, sync, record, toggleBookmark, removeWrong, reset, exportData, importData }
+  return { progress, sync, record, toggleBookmark, removeWrong, saveSession, clearSession, reset, exportData, importData }
 }
